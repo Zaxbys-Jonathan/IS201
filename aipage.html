@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zaxby's Mini Game</title>
+<style>
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #b30000;
+    color: white;
+    text-align: center;
+  }
+
+  h1 { margin: 10px; }
+
+  #controls { margin: 10px; }
+
+  button {
+    padding: 10px 20px;
+    margin: 5px;
+    font-size: 16px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+
+  #startBtn { background: #28a745; color: white; }
+  #restartBtn { background: #007bff; color: white; display: none; }
+
+  canvas {
+    background: repeating-linear-gradient(
+      45deg,
+      #ffe5e5,
+      #ffe5e5 20px,
+      #f7f7f7 20px,
+      #f7f7f7 40px
+    );
+    display: block;
+    margin: 0 auto;
+    border: 4px solid #000;
+  }
+
+  #score { font-size: 20px; margin: 10px; }
+</style>
+</head>
+<body>
+<h1>🍗 Zaxby's Chicken Catcher 🍗</h1>
+<div id="controls">
+  <button id="startBtn">Start Game</button>
+  <button id="restartBtn">Restart</button>
+</div>
+<div id="score">Zax Points: 0</div>
+<canvas id="game" width="400" height="500"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let basket, items, score, keys = {}, gameOver = false, running = false;
+let spawnInterval, multiplier = 1, multiplierTimer = 0;
+
+function initGame() {
+  basket = { x: 150, y: 440, width: 100, height: 40, speed: 7 };
+  items = [];
+  score = 0;
+  multiplier = 1;
+  gameOver = false;
+  document.getElementById("score").innerText = "Zax Points: 0";
+}
+
+function randomItem() {
+  const rand = Math.random();
+  if (rand < 0.8) return { emoji: "🍗", type: "chicken" };
+  return { emoji: "🥫", type: "sauce" };
+}
+
+function spawnItem() {
+  if (!running || gameOver) return;
+  const base = randomItem();
+  items.push({
+    ...base,
+    x: Math.random() * (canvas.width - 30),
+    y: 0,
+    speed: 2 + Math.random() * 2
+  });
+}
+
+function drawBasket() {
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.moveTo(basket.x, basket.y);
+  ctx.lineTo(basket.x + basket.width, basket.y);
+  ctx.lineTo(basket.x + basket.width - 15, basket.y + basket.height);
+  ctx.lineTo(basket.x + 15, basket.y + basket.height);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#cc0000";
+  ctx.fillRect(basket.x, basket.y - 5, basket.width, 8);
+}
+
+function drawItem(i) {
+  ctx.font = "24px serif";
+  ctx.textAlign = "center";
+  ctx.fillText(i.emoji, i.x, i.y);
+}
+
+function update() {
+  if (!running || gameOver) return;
+
+  if (keys["ArrowLeft"] && basket.x > 0) basket.x -= basket.speed;
+  if (keys["ArrowRight"] && basket.x + basket.width < canvas.width) basket.x += basket.speed;
+
+  items.forEach((i, index) => {
+    i.y += i.speed;
+
+    if (i.y > basket.y && i.x > basket.x && i.x < basket.x + basket.width) {
+      if (i.type === "sauce") {
+        multiplier = 2;
+        multiplierTimer = 300;
+      } else {
+        score += 1 * multiplier;
+      }
+
+      items.splice(index, 1);
+      document.getElementById("score").innerText = "Zax Points: " + score;
+      playCrunch();
+    }
+
+    if (i.y > canvas.height) {
+      gameOver = true;
+      running = false;
+      clearInterval(spawnInterval);
+      document.getElementById("restartBtn").style.display = "inline-block";
+      playGameOver();
+    }
+  });
+
+  if (multiplierTimer > 0) {
+    multiplierTimer--;
+    if (multiplierTimer === 0) multiplier = 1;
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (running || gameOver) {
+    drawBasket();
+    items.forEach(drawItem);
+  }
+
+  ctx.font = "16px Arial";
+  ctx.fillStyle = "black";
+  ctx.fillText("Multiplier: x" + multiplier, 80, 20);
+
+  if (gameOver) {
+    ctx.fillStyle = "black";
+    ctx.font = "40px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2);
+
+    ctx.font = "20px Arial";
+    ctx.fillText("Final Zax Points: " + score, canvas.width / 2, canvas.height / 2 + 40);
+  }
+}
+
+function gameLoop() {
+  update();
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+// Crunch sound using noise
+function playCrunch() {
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const bufferSize = audioCtx.sampleRate * 0.1;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+  }
+
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = buffer;
+
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 1000;
+
+  noise.connect(filter);
+  filter.connect(audioCtx.destination);
+
+  noise.start();
+}
+
+function playGameOver() {
+  const ctxAudio = new (window.AudioContext || window.webkitAudioContext)();
+  const osc = ctxAudio.createOscillator();
+  osc.connect(ctxAudio.destination);
+  osc.frequency.value = 100;
+  osc.start();
+  osc.stop(ctxAudio.currentTime + 0.5);
+}
+
+const startBtn = document.getElementById("startBtn");
+const restartBtn = document.getElementById("restartBtn");
+
+startBtn.onclick = () => {
+  initGame();
+  running = true;
+  startBtn.style.display = "none";
+  spawnInterval = setInterval(spawnItem, 1800);
+};
+
+restartBtn.onclick = () => {
+  initGame();
+  running = true;
+  restartBtn.style.display = "none";
+  spawnInterval = setInterval(spawnItem, 1800);
+};
+
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+initGame();
+gameLoop();
+</script>
+</body>
+</html>
